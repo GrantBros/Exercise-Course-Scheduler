@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Exercise Calendar</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.css"
+          rel="stylesheet">
+
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
+    <style>
+        body{
+            font-family: Arial, Helvetica, sans-serif;
+            background:#f4f4f4;
+            margin:30px;}
+
+        h1{text-align:center;
+        color:#333}
+        .container {
+            max-width:1200px;
+            margin:auto;}
+        .card {
+            background:white;
+            padding:20px;
+            margin-top:20px;
+            border-radius:10px;
+            box-shadow:0 3px 10px rgba(0,0,0,0,.15);}
+
+        #calendar{
+        background:white;
+        padding:20px;
+        border-radius:10px;}
+
+        label {
+            font-weight:bold;
+            display:block;
+            margin-bottom:8px;}
+        select {
+            width:100%;
+            padding:12px;
+            border-radius:6px;
+            border:1px solid #ccc;
+            font-size:16px;}
+
+        .course-card {
+            background:#eef5ff;
+            padding:15px;
+            margin-top:15px;
+            border-radius:8px;}
+
+        button {
+            background:#1976d2;
+            color:white;
+            border:none;
+            padding:10px 20px;
+            border-radius:6px;
+            cursor:pointer;
+            font-size:16px;}
+        button:hover {
+            background:#0d47a1;}
+    </style>
+</head>
+<body>
+<div class="container">
+
+<h1>Exercise Course Scheduler</h1>
+
+<div class="card">
+<div id="calendar"></div>
+
+<div class="card">
+<hr>
+<h2>Selected Date</h2>
+<p id="selectedDate"> No date selected
+</p>
+</div>
+<div class="card">
+<h2>Trainer Availability</h2>
+
+<label>Select Trainer</label>
+<select id="trainerSelect" onchange="loadCourses()">
+    <option>Select a trainer...</option>
+</select>
+</div>
+
+<div class="card">
+    <h2>Available Courses</h2>
+<div id="courseArea">
+    <p>Select a trainer to view available courses</p>
+</div>
+</div>
+</div>
+<script>
+
+let selectedDate = "";
+document.addEventListener('DOMContentLoaded', function () {
+
+
+    const calendarEl = document.getElementById('calendar');
+    const calendar = new FullCalendar.Calendar(calendarEl, {
+        initialView: 'dayGridMonth',
+        height: "auto",
+        headerToolbar: {
+            left: 'prev,next today',
+            center: 'title',
+            right: 'dayGridMonth,timeGridWeek,timeGridDay'
+        },
+        events: '/api/events',
+
+        dateClick: function (info) {
+            selectedDate = info.dateStr;
+            document.getElementById("selectedDate").innerHTML =
+                formatDate(selectedDate);
+            loadTrainers(selectedDate);
+        }
+    });
+    calendar.render();
+
+});
+
+function formatDate(dateString) {
+
+    const date = new Date(dateString + "T00:00:00");
+    return date.toLocaleDateString("en-US", {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+    });
+}
+
+function loadTrainers(date) {
+
+    fetch('/api/trainers/' + date)
+        .then(response => response.json())
+        .then(data => {
+            const trainerSelect =
+                document.getElementById("trainerSelect");
+            trainerSelect.innerHTML =
+                "<option>Select a trainer...</option>";
+            data.forEach(function (trainer) {
+                const option =
+                    document.createElement("option");
+                option.value = trainer.id;
+                option.text =
+                    trainer.name + " - " + trainer.specialty;
+                trainerSelect.appendChild(option);
+                });
+                trainerSelect.selectedIndex = 0;
+                document.getElementById("courseArea").innerHTML =
+                "<p>Select a trainer to view available courses.</p>";
+        })
+        .catch(error => {
+            console.error("Error loading trainers:", error);
+        });
+
+}
+    function loadCourses() {
+        const trainer =
+            document.getElementById("trainerSelect").value;
+        if (trainer === "") {
+            return;
+    }
+    fetch('/api/courses/' + selectedDate + '/' + trainer)
+    .then(response => response.json())
+    .then(data => {
+        const courseArea = document.getElementById("courseArea");
+        courseArea.innerHTML = "";
+        data.forEach(function(course){
+            courseArea.innerHTML += `
+                <div class="course-card">
+                <h3>${course.title}</h3>
+                <p><strong>Trainer:</strong> ${course.trainer}</p>
+                <p><strong>Time:</strong> ${course.start} - ${course.end}</p>
+                <p>${course.description}</p>
+                <p><strong>Remaining Spots:</strong> ${course.remaining}</p>
+                <button onclick ="enroll(${course.session_id})">Enroll</button>
+                 </div>`;
+        });
+    })
+    .catch(error => {
+        console.error("Error loading courses:", error);
+        });
+}
+function enroll(sessionId) {
+    const studentName = prompt("Enter your name:");
+    if (!studentName) {
+        return;}
+    fetch('api/enroll', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+        session_id: sessionId,
+        student_name:studentName})
+    })
+    .then(response => response.json())
+    .then(data => {alert(data.message);
+        loadCourses();})
+    .catch(error => {console.error(error);
+    });
+}
+
+</script>
+</div>
+</body>
+</html>
